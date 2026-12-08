@@ -23,7 +23,7 @@ defmodule Mudbrick.FontTest do
   end
 
   test "serialised CMaps conform to standard" do
-    parsed = OpenType.new() |> OpenType.parse(bodoni_regular())
+    parsed = Mudbrick.OpenType.parse(bodoni_regular())
 
     lines =
       Font.CMap.new(parsed: parsed)
@@ -39,6 +39,16 @@ defmodule Mudbrick.FontTest do
            ] = lines
 
     assert "497 beginbfchar" in lines
+  end
+
+  test "CMaps map ligature glyphs back to the characters they replace" do
+    lines =
+      Font.CMap.new(parsed: Mudbrick.OpenType.parse(source_sans_regular()))
+      |> show()
+      |> String.split("\n")
+
+    assert "<02B2> <00660074>" in lines
+    assert "<0002> <0041>" in lines
   end
 
   test "embedded OTF fonts create descendant, descriptor and file objects" do
@@ -100,6 +110,31 @@ defmodule Mudbrick.FontTest do
 
       assert IO.iodata_length(Mudbrick.Object.to_iodata(compressed_stream)) <
                IO.iodata_length(Mudbrick.Object.to_iodata(uncompressed_stream))
+    end
+  end
+
+  describe "kerning against HarfBuzz" do
+    # Expected values are HarfBuzz 14.5.1 `hb-shape` output for Source Sans 3 Regular.
+    setup do
+      doc = Mudbrick.new(fonts: %{source_sans: source_sans_regular()})
+      {:ok, font: Document.find_object(doc, &match?(%Font{}, &1)).value}
+    end
+
+    test "leaves unkerned pairs as plain glyph ids", %{font: font} do
+      assert Font.kerned(font, "A.") == ["0002", "056B"]
+    end
+
+    test "moves the next glyph left by the kerning amount", %{font: font} do
+      assert Font.kerned(font, "T.") == [{"0015", 106}, "056B"]
+    end
+
+    test "uses ligature glyphs", %{font: font} do
+      assert "02B2" in Font.kerned(font, "Software")
+    end
+
+    test "measures text with kerning", %{font: font} do
+      assert Font.width(font, 1000, "T.", auto_kern: true) == 430 + 249
+      assert Font.width(font, 1000, "T.", auto_kern: false) == 536 + 249
     end
   end
 

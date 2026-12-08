@@ -75,15 +75,15 @@ defmodule Mudbrick.TextBlockTest do
     part_offsets =
       for line <- block.lines do
         for part <- line.parts do
-          {part.text, part.left_offset}
+          {part.text, round_offset(part.left_offset)}
         end
       end
 
     assert part_offsets == [
              [{"fourth", {0.0, -44.0}}],
-             [{"line", {25.38, -28.0}}, {"third ", {0.0, -28.0}}],
+             [{"line", {24.9, -28.0}}, {"third ", {0.0, -28.0}}],
              [{"second line", {0.0, -14.0}}],
-             [{"line", {20.31, 0.0}}, {"first ", {0.0, 0.0}}]
+             [{"line", {20.51, 0.0}}, {"first ", {0.0, 0.0}}]
            ]
   end
 
@@ -247,10 +247,10 @@ defmodule Mudbrick.TextBlockTest do
                "14 TL",
                "400 500 Td",
                "0 0 0 rg",
-               "[ <014C> <010F> 12 <0116> <011D> <01B7> <00ED> <00D9> <00F4> 8 <00C0> ] TJ",
+               "[ <014C> <010F> <0116> -8 <011D> <01B7> <00ED> <00D9> <00F4> <00C0> ] TJ",
                "T*",
                "T*",
-               "[ <0116> 24 <00C0> <00B5> <00FC> <00F4> <00BB> <01B7> <00ED> <00D9> <00F4> 8 <00C0> ] TJ",
+               "[ <0116> <00C0> <00B5> <00FC> <00F4> <00BB> <01B7> <00ED> <00D9> <00F4> <00C0> ] TJ",
                "T*",
                "ET"
              ] =
@@ -368,14 +368,14 @@ defmodule Mudbrick.TextBlockTest do
                "0.0 470.0 m",
                "0 0 0 RG",
                "1 w",
-               "91.344 470.0 l",
+               "91.392 470.0 l",
                "S",
                "Q",
                "q",
                "0.0 498.8 m",
                "1 0 0 RG",
                "0.6 w",
-               "61.967999999999996 498.8 l",
+               "61.92000000000001 498.8 l",
                "S",
                "Q",
                "BT"
@@ -398,23 +398,23 @@ defmodule Mudbrick.TextBlockTest do
                "/F1 10 Tf",
                "12.0 TL",
                "400 500 Td",
-               "-15.38 0 Td",
+               "-15.180000000000001 0 Td",
                "0 0 0 rg",
                "[ <00A5> ] TJ",
                "1 0 0 rg",
-               "[ <00A5> -20 <00A5> ] TJ",
-               "15.38 0 Td",
-               "-20.14 0 Td",
+               "[ <00A5> <00A5> ] TJ",
+               "15.180000000000001 0 Td",
+               "-20.580000000000002 0 Td",
                "T*",
                "0 0 0 rg",
-               "[ <0138> 44 <0138> <0138> ] TJ",
-               "20.14 0 Td",
-               "-83.38000000000001 0 Td",
+               "[ <0138> <0138> <0138> ] TJ",
+               "20.580000000000002 0 Td",
+               "-81.86000000000001 0 Td",
                "T*",
-               "[ <0088> 48 <0055> <0088> ] TJ",
+               "[ <0088> 48 <0055> 48 <0088> ] TJ",
                "0 1 0 rg",
-               "[ <0088> 48 <0055> <0088> 68 <0055> <0088> 68 <0055> <0088> ] TJ",
-               "83.38000000000001 0 Td",
+               "[ <0088> 48 <0055> 48 <0088> 48 <0055> 48 <0088> 48 <0055> 48 <0088> ] TJ",
+               "81.86000000000001 0 Td",
                "-0.0 0 Td",
                "T*",
                "0.0 0 Td",
@@ -494,10 +494,10 @@ defmodule Mudbrick.TextBlockTest do
     test "underlines are correctly aligned" do
       assert [
                "q",
-               "-173.59199999999998 498.8 m",
+               "-173.832 498.8 m",
                "0 0 0 RG",
                "1 w",
-               "-111.624 498.8 l",
+               "-111.91199999999998 498.8 l",
                "S",
                "Q"
                | _
@@ -559,4 +559,6 @@ defmodule Mudbrick.TextBlockTest do
   defp operations(ops) do
     Enum.map(ops, &Mudbrick.TestHelper.show/1)
   end
+
+  defp round_offset({x, y}), do: {Float.round(x, 2), Float.round(y, 2)}
 end

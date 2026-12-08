@@ -50,6 +50,7 @@
               export FONT_LIBRE_BODONI_REGULAR="${libre-bodoni}/share/fonts/opentype/LibreBodoni-Regular.otf"
               export FONT_LIBRE_BODONI_BOLD="${libre-bodoni}/share/fonts/opentype/LibreBodoni-Bold.otf"
               export FONT_LIBRE_FRANKLIN_REGULAR="${libre-franklin}/share/fonts/opentype/LibreFranklin-Regular.otf"
+              export FONT_SOURCE_SANS_REGULAR="${source-sans}/share/fonts/opentype/SourceSans3-Regular.otf"
             '';
           };
       });

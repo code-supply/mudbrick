@@ -26,7 +26,7 @@ defmodule Mudbrick.Predicates do
   raw hexadecimal form corresponding to the font's glyph IDs, interspersed with
   optional kerning offsets.
 
-  The [OpenType](https://hexdocs.pm/opentype) library is used to find font
+  Mudbrick's own OpenType reader is used to find font
   features, such as ligatures, which are expected to have been used in the PDF.
 
   ## Options
@@ -72,7 +72,7 @@ defmodule Mudbrick.Predicates do
   @spec has_text?(pdf :: iodata(), text :: binary(), opts :: list()) :: boolean()
   def has_text?(pdf, text, opts) do
     font = Keyword.fetch!(opts, :in_font)
-    parsed_font = OpenType.new() |> OpenType.parse(font)
+    parsed_font = Mudbrick.OpenType.parse(font)
 
     mudbrick_font = %Mudbrick.Font{
       name: nil,
@@ -112,6 +112,6 @@ defmodule Mudbrick.Predicates do
   end
 
   defp append_glyph_id(glyph_id, acc) do
-    "#{acc}<#{glyph_id}>[  \\d]+"
+    "#{acc}<#{glyph_id}>[ \\d-]+"
   end
 end

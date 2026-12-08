@@ -11,9 +11,10 @@ defmodule Mudbrick.Font.CMap do
   defimpl Mudbrick.Object do
     def to_iodata(cmap) do
       pairs =
-        cmap.parsed.gid2cid
-        |> Enum.map(fn {gid, cid} ->
-          ["<", Mudbrick.to_hex(gid), "> <", Mudbrick.to_hex(cid), ">\n"]
+        cmap.parsed
+        |> Mudbrick.OpenType.codepoints()
+        |> Enum.map(fn {gid, codepoints} ->
+          ["<", Mudbrick.to_hex(gid), "> <", utf16_hex(codepoints), ">\n"]
         end)
         |> Enum.sort()
 
@@ -53,6 +54,13 @@ defmodule Mudbrick.Font.CMap do
           data: data
         )
       )
+    end
+
+    defp utf16_hex(codepoints) do
+      codepoints
+      |> List.to_string()
+      |> :unicode.characters_to_binary(:utf8, {:utf16, :big})
+      |> Base.encode16()
     end
   end
 end

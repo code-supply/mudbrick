@@ -125,6 +125,7 @@ defmodule Mudbrick.Parser do
   @spec extract_text(iodata()) :: [String.t()]
   def extract_text(iodata) do
     alias Mudbrick.ContentStream.{Tf, TJ}
+    alias Mudbrick.OpenType
 
     doc = parse(iodata)
 
@@ -147,9 +148,9 @@ defmodule Mudbrick.Parser do
               {hex_glyph, _kern} -> hex_glyph
               hex_glyph -> hex_glyph
             end)
-            |> Enum.map(fn hex_glyph ->
+            |> Enum.flat_map(fn hex_glyph ->
               {decimal_glyph, _} = Integer.parse(hex_glyph, 16)
-              Map.fetch!(current_font.gid2cid, decimal_glyph)
+              Map.fetch!(OpenType.codepoints(current_font), decimal_glyph)
             end)
             |> to_string()
 

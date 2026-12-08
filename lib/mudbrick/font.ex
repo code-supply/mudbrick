@@ -37,22 +37,19 @@ defmodule Mudbrick.Font do
   alias Mudbrick.Document
   alias Mudbrick.Font.CMap
   alias Mudbrick.Object
+  alias Mudbrick.OpenType
   alias Mudbrick.Stream
 
   @doc false
   def new(opts) do
     case Keyword.fetch(opts, :parsed) do
-      {:ok, parsed} ->
-        {:name, font_type} = Map.fetch!(parsed, "SubType")
-        struct!(__MODULE__, Keyword.put(opts, :type, type!(font_type)))
+      {:ok, _parsed} ->
+        struct!(__MODULE__, Keyword.put(opts, :type, :Type0))
 
       :error ->
         struct!(__MODULE__, opts)
     end
   end
-
-  @doc false
-  def type!(s), do: Map.fetch!(%{"Type0" => :Type0}, s)
 
   @doc false
   def add_objects(doc, fonts) do
@@ -64,9 +61,7 @@ defmodule Mudbrick.Font do
           font_opts =
             [resource_identifier: :"F#{id + 1}"]
 
-          opentype =
-            OpenType.new()
-            |> OpenType.parse(file_contents)
+          opentype = OpenType.parse(file_contents)
 
           font_name = String.to_atom(opentype.name)
 
@@ -89,13 +84,13 @@ defmodule Mudbrick.Font do
   end
 
   def width(font, size, text, opts) do
-    {glyph_ids, positions} = OpenType.layout_text(font.parsed, text)
+    glyphs = OpenType.shape(font.parsed, text)
 
     widths =
       if Keyword.get(opts, :auto_kern) do
-        Enum.map(positions, fn {_, _, _, width, _} -> width end)
+        for {gid, kerning} <- glyphs, do: OpenType.glyph_width(font.parsed, gid) + kerning
       else
-        Enum.map(glyph_ids, &Enum.at(font.parsed.glyphWidths, &1))
+        for {gid, _kerning} <- glyphs, do: OpenType.glyph_width(font.parsed, gid)
       end
 
     Enum.reduce(widths, 0, fn width, acc ->
@@ -105,23 +100,12 @@ defmodule Mudbrick.Font do
 
   @doc false
   def kerned(font, text) do
-    {glyph_ids_decimal, positions} =
-      OpenType.layout_text(font.parsed, text)
-
-    glyph_ids_decimal
-    |> Enum.zip(positions)
-    |> Enum.map(fn
-      {glyph_id, {:kern, _, _, width_when_kerned, _}} ->
-        normal_width = Enum.at(font.parsed.glyphWidths, glyph_id)
-        offset = normal_width - width_when_kerned
-        {Mudbrick.to_hex(glyph_id), offset}
-
-      {glyph_id, {:std_width, _, _, _, _}} ->
-        Mudbrick.to_hex(glyph_id)
-
-        {glyph_id, {:pos, _, _, _, _}} ->
-          Mudbrick.to_hex(glyph_id)
-    end)
+    for {gid, kerning} <- OpenType.shape(font.parsed, text) do
+      case kerning do
+        0 -> Mudbrick.to_hex(gid)
+        kerning -> {Mudbrick.to_hex(gid), -kerning}
+      end
+    end
   end
 
   defp add_font_file(doc, contents) do
@@ -143,14 +127,14 @@ defmodule Mudbrick.Font do
     |> Document.add(
       &Font.Descriptor.new(
         ascent: opentype.ascent,
-        cap_height: opentype.capHeight,
+        cap_height: opentype.cap_height,
         descent: opentype.descent,
         file: &1,
         flags: opentype.flags,
         font_name: font_name,
         bounding_box: opentype.bbox,
-        italic_angle: opentype.italicAngle,
-        stem_vertical: opentype.stemV
+        italic_angle: opentype.italic_angle,
+        stem_vertical: opentype.stem_v
       )
     )
   end
@@ -159,11 +143,11 @@ defmodule Mudbrick.Font do
     doc
     |> Document.add(
       &Font.CIDFont.new(
-        default_width: opentype.defaultWidth,
+        default_width: opentype.default_width,
         descriptor: &1,
         type: :CIDFontType0,
         font_name: font_name,
-        widths: opentype.glyphWidths
+        widths: opentype.glyph_widths
       )
     )
   end
