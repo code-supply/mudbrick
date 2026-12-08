@@ -38,46 +38,49 @@ defmodule Mudbrick.Parser do
         raise Error, "#{msg}\n#{rest}"
 
       {:ok, parsed_items, _rest, %{}, _, _} ->
-        items = Enum.flat_map(parsed_items, &to_mudbrick/1)
-
-        page_refs = page_refs(items)
-        font_files = Enum.filter(items, &font?/1)
-        image_files = Enum.filter(items, &image?/1)
-        fonts = decompressed_resources_option(font_files, "F")
-        images = decompressed_resources_option(image_files, "I")
-        compress? = Enum.any?(items, &match?(%{value: %{compress: true}}, &1))
-
-        opts =
-          [compress: compress?] ++
-            case Enum.find(items, &metadata?/1) do
-              nil ->
-                []
-
-              metadata ->
-                xml =
-                  if metadata.value.compress do
-                    Mudbrick.decompress(metadata.value.data)
-                  else
-                    metadata.value.data
-                  end
-
-                metadata(xml)
-            end
-
-        opts = if map_size(fonts) > 0, do: Keyword.put(opts, :fonts, fonts), else: opts
-        opts = if map_size(images) > 0, do: Keyword.put(opts, :images, images), else: opts
-
-        for page <- all(items, page_refs), reduce: Mudbrick.new(opts) do
-          acc ->
-            [_, _, w, h] = page.value[:MediaBox]
-
-            Mudbrick.page(acc, size: {w, h})
-            |> Mudbrick.ContentStream.update_operations(fn ops ->
-              operations(items, page) ++ ops
-            end)
-        end
-        |> Mudbrick.Document.finish()
+        parsed_items |> Enum.flat_map(&to_mudbrick/1) |> build()
     end
+  end
+
+  defp build(items) do
+    page_refs = page_refs(items)
+    font_files = Enum.filter(items, &font?/1)
+    image_files = Enum.filter(items, &image?/1)
+    fonts = decompressed_resources_option(font_files, "F")
+    images = decompressed_resources_option(image_files, "I")
+    compress? = Enum.any?(items, &match?(%{value: %{compress: true}}, &1))
+
+    opts =
+      [compress: compress?] ++
+        case Enum.find(items, &metadata?/1) do
+          nil ->
+            []
+
+          metadata ->
+            xml =
+              if metadata.value.compress do
+                Mudbrick.decompress(metadata.value.data)
+              else
+                metadata.value.data
+              end
+
+            metadata(xml)
+        end
+
+    opts = if map_size(fonts) > 0, do: Keyword.put(opts, :fonts, fonts), else: opts
+    opts = if map_size(images) > 0, do: Keyword.put(opts, :images, images), else: opts
+
+    items
+    |> all(page_refs)
+    |> Enum.reduce(Mudbrick.new(opts), &add_page(&2, items, &1))
+    |> Mudbrick.Document.finish()
+  end
+
+  defp add_page(doc, items, page) do
+    [_, _, w, h] = page.value[:MediaBox]
+
+    Mudbrick.page(doc, size: {w, h})
+    |> Mudbrick.ContentStream.update_operations(fn ops -> operations(items, page) ++ ops end)
   end
 
   @doc """
@@ -86,9 +89,9 @@ defmodule Mudbrick.Parser do
   """
   @spec parse(iodata(), atom()) :: term()
   def parse(iodata, f) do
-    case iodata
-         |> IO.iodata_to_binary()
-         |> then(&apply(__MODULE__, f, [&1])) do
+    binary = IO.iodata_to_binary(iodata)
+
+    case apply(__MODULE__, f, [binary]) do
       {:ok, resp, _, %{}, _, _} -> resp
     end
   end

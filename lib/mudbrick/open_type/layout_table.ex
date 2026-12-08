@@ -88,7 +88,7 @@ defmodule Mudbrick.OpenType.LayoutTable do
   end
 
   defp lookup(<<_count::16, offsets::binary>> = lookup_list, index, extension_type) do
-    <<_::binary-size(index * 2), lookup_offset::16, _::binary>> = offsets
+    <<_::binary-size(^index * 2), lookup_offset::16, _::binary>> = offsets
     <<type::16, _flag::16, count::16, rest::binary>> = lookup = offset(lookup_list, lookup_offset)
 
     subtables =

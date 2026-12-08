@@ -19,40 +19,34 @@ defmodule Mudbrick.Path.Output do
   end
 
   def to_iodata(%Mudbrick.Path{} = path) do
-    %__MODULE__{}
-    |> add(%QPush{})
-    |> then(fn output ->
-      for sub_path <- Enum.reverse(path.sub_paths), reduce: output do
-        acc ->
-          case sub_path do
-            %Mudbrick.Path.Move{} = move ->
-              acc
-              |> add(%M{coords: move.to})
-
-            %Mudbrick.Path.Line{} = line ->
-              {r, g, b} = line.colour
-
-              acc
-              |> add(Rg.new(stroking: true, r: r, g: g, b: b))
-              |> add(%W{width: line.width})
-              |> add(%L{coords: line.to})
-              |> add(%S{})
-
-            %Mudbrick.Path.Rectangle{} = rect ->
-              {r, g, b} = rect.colour
-
-              acc
-              |> add(Rg.new(stroking: true, r: r, g: g, b: b))
-              |> add(%W{width: rect.line_width})
-              |> add(%Re{
-                lower_left: rect.lower_left,
-                dimensions: rect.dimensions
-              })
-              |> add(%S{})
-          end
-      end
-    end)
+    path.sub_paths
+    |> Enum.reverse()
+    |> Enum.reduce(add(%__MODULE__{}, %QPush{}), &add_sub_path/2)
     |> add(%QPop{})
+  end
+
+  defp add_sub_path(%Mudbrick.Path.Move{} = move, acc) do
+    add(acc, %M{coords: move.to})
+  end
+
+  defp add_sub_path(%Mudbrick.Path.Line{} = line, acc) do
+    {r, g, b} = line.colour
+
+    acc
+    |> add(Rg.new(stroking: true, r: r, g: g, b: b))
+    |> add(%W{width: line.width})
+    |> add(%L{coords: line.to})
+    |> add(%S{})
+  end
+
+  defp add_sub_path(%Mudbrick.Path.Rectangle{} = rect, acc) do
+    {r, g, b} = rect.colour
+
+    acc
+    |> add(Rg.new(stroking: true, r: r, g: g, b: b))
+    |> add(%W{width: rect.line_width})
+    |> add(%Re{lower_left: rect.lower_left, dimensions: rect.dimensions})
+    |> add(%S{})
   end
 
   def add(%__MODULE__{} = output, op) do

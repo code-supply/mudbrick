@@ -6,23 +6,23 @@ defmodule Mudbrick.OpenTypeSubstitutionTest do
   alias Mudbrick.OpenType
 
   setup do
-    {:ok, font: OpenType.parse(source_sans_regular())}
+    {:ok, font: OpenType.parse(libertinus_serif_regular())}
   end
 
-  # Expected values are HarfBuzz 14.5.1 `hb-shape` output for Source Sans 3 Regular.
+  # Expected values are HarfBuzz 14.5.1 `hb-shape` output for Libertinus Serif Regular.
   test "replaces letter sequences with ligature glyphs", %{font: font} do
     assert OpenType.layout(font, "Software") == [
-             {20, 534},
-             {42, 542},
-             {690, 594},
-             {50, 709},
-             {28, 504},
-             {45, 337},
-             {32, 496}
+             {52, 485},
+             {80, 504},
+             {2435, 596},
+             {88, 747},
+             {66, 457},
+             {83, 364},
+             {70, 447}
            ]
   end
 
   test "knows which characters a ligature glyph stands for", %{font: font} do
-    assert OpenType.codepoints(font)[690] == [?f, ?t]
+    assert OpenType.codepoints(font)[2435] == [?f, ?t]
   end
 end

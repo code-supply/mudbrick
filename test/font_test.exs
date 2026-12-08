@@ -43,12 +43,12 @@ defmodule Mudbrick.FontTest do
 
   test "CMaps map ligature glyphs back to the characters they replace" do
     lines =
-      Font.CMap.new(parsed: Mudbrick.OpenType.parse(source_sans_regular()))
+      Font.CMap.new(parsed: Mudbrick.OpenType.parse(libertinus_serif_regular()))
       |> show()
       |> String.split("\n")
 
-    assert "<02B2> <00660074>" in lines
-    assert "<0002> <0041>" in lines
+    assert "<0983> <00660074>" in lines
+    assert "<0022> <0041>" in lines
   end
 
   test "embedded OTF fonts create descendant, descriptor and file objects" do
@@ -114,27 +114,27 @@ defmodule Mudbrick.FontTest do
   end
 
   describe "kerning against HarfBuzz" do
-    # Expected values are HarfBuzz 14.5.1 `hb-shape` output for Source Sans 3 Regular.
+    # Expected values are HarfBuzz 14.5.1 `hb-shape` output for Libertinus Serif Regular.
     setup do
-      doc = Mudbrick.new(fonts: %{source_sans: source_sans_regular()})
+      doc = Mudbrick.new(fonts: %{libertinus_serif: libertinus_serif_regular()})
       {:ok, font: Document.find_object(doc, &match?(%Font{}, &1)).value}
     end
 
     test "leaves unkerned pairs as plain glyph ids", %{font: font} do
-      assert Font.kerned(font, "A.") == ["0002", "056B"]
+      assert Font.kerned(font, "A.") == ["0022", "000F"]
     end
 
     test "moves the next glyph left by the kerning amount", %{font: font} do
-      assert Font.kerned(font, "T.") == [{"0015", 106}, "056B"]
+      assert Font.kerned(font, "T.") == [{"0035", 63}, "000F"]
     end
 
     test "uses ligature glyphs", %{font: font} do
-      assert "02B2" in Font.kerned(font, "Software")
+      assert "0983" in Font.kerned(font, "Software")
     end
 
     test "measures text with kerning", %{font: font} do
-      assert Font.width(font, 1000, "T.", auto_kern: true) == 430 + 249
-      assert Font.width(font, 1000, "T.", auto_kern: false) == 536 + 249
+      assert Font.width(font, 1000, "T.", auto_kern: true) == 534 + 220
+      assert Font.width(font, 1000, "T.", auto_kern: false) == 597 + 220
     end
   end
 

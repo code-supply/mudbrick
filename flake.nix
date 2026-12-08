@@ -21,10 +21,11 @@
           mkShell {
             packages =
               let
+                beamPackages = beamMinimal29Packages.overrideScope (_: prev: { elixir = prev.elixir_1_20; });
                 release = writeShellApplication {
                   name = "release";
                   runtimeInputs = [
-                    elixir
+                    beamPackages.elixir
                     gh
                   ];
                   text = ''
@@ -38,19 +39,18 @@
                 };
               in
               [
-                elixir
+                beamPackages.elixir
+                (beamPackages.elixir-ls.override { elixir = beamPackages.elixir; })
                 qpdf
                 release
-              ]
-              ++ lib.lists.optional stdenv.isLinux inotify-tools
-              ++ lib.lists.optional stdenv.isDarwin darwin.apple_sdk.frameworks.CoreServices;
+              ];
 
             shellHook = ''
               export ERL_AFLAGS="-kernel shell_history enabled shell_history_file_bytes 1024000"
               export FONT_LIBRE_BODONI_REGULAR="${libre-bodoni}/share/fonts/opentype/LibreBodoni-Regular.otf"
               export FONT_LIBRE_BODONI_BOLD="${libre-bodoni}/share/fonts/opentype/LibreBodoni-Bold.otf"
               export FONT_LIBRE_FRANKLIN_REGULAR="${libre-franklin}/share/fonts/opentype/LibreFranklin-Regular.otf"
-              export FONT_SOURCE_SANS_REGULAR="${source-sans}/share/fonts/opentype/SourceSans3-Regular.otf"
+              export FONT_LIBERTINUS_SERIF_REGULAR="${libertinus}/share/fonts/opentype/LibertinusSerif-Regular.otf"
             '';
           };
       });

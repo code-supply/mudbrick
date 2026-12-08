@@ -138,7 +138,7 @@ defmodule Mudbrick.OpenType do
 
   defp cap_height(_version, _rest, units_per_em), do: 0.7 * units_per_em
 
-  defp serif_flag(family_class) when family_class >>> (8 in 1..7), do: @flag_serif
+  defp serif_flag(family_class) when (family_class >>> 8) in 1..7, do: @flag_serif
   defp serif_flag(_), do: 0
 
   defp script_flag(family_class) when family_class >>> 8 == 10, do: @flag_script
@@ -153,7 +153,7 @@ defmodule Mudbrick.OpenType do
     case table(font, "post") do
       <<_version::32, mantissa::signed-16, fraction::16, _underline::binary-size(4),
         is_fixed_pitch::32, _::binary>> ->
-        italic_angle = mantissa + fraction / 65536
+        italic_angle = mantissa + fraction / 65_536
 
         flags =
           font.flags ||| if(italic_angle != 0, do: @flag_italic, else: 0) |||
@@ -211,21 +211,22 @@ defmodule Mudbrick.OpenType do
   end
 
   defp read_cmap(font) do
-    with <<_version::16, count::16, rest::binary>> = cmap when is_binary(cmap) <-
-           table(font, "cmap") do
-      encodings =
-        for <<(<<platform::16, encoding::16, offset::32>> <- binary_part(rest, 0, count * 8))>>,
-          do: {{platform, encoding}, offset}
+    case table(font, "cmap") do
+      <<_version::16, count::16, rest::binary>> = cmap ->
+        encodings =
+          for <<(<<platform::16, encoding::16, offset::32>> <- binary_part(rest, 0, count * 8))>>,
+            do: {{platform, encoding}, offset}
 
-      {_, offset} =
-        Enum.find_value(@cmap_preference, hd(encodings), fn preferred ->
-          List.keyfind(encodings, preferred, 0)
-        end)
+        {_, offset} =
+          Enum.find_value(@cmap_preference, hd(encodings), fn preferred ->
+            List.keyfind(encodings, preferred, 0)
+          end)
 
-      subtable = binary_part(cmap, offset, byte_size(cmap) - offset)
-      %{font | cmap: subtable |> cmap_subtable()}
-    else
-      _ -> font
+        subtable = binary_part(cmap, offset, byte_size(cmap) - offset)
+        %{font | cmap: subtable |> cmap_subtable()}
+
+      _ ->
+        font
     end
   end
 
@@ -233,9 +234,9 @@ defmodule Mudbrick.OpenType do
     <<double_segments::16, _search::48, segments::binary>> = rest
     count = div(double_segments, 2)
 
-    <<end_codes::binary-size(count)-unit(16), _reserved::16,
-      start_codes::binary-size(count)-unit(16), deltas::binary-size(count)-unit(16),
-      range_offsets::binary-size(count)-unit(16), glyph_ids::binary>> = segments
+    <<end_codes::binary-size(^count)-unit(16), _reserved::16,
+      start_codes::binary-size(^count)-unit(16), deltas::binary-size(^count)-unit(16),
+      range_offsets::binary-size(^count)-unit(16), glyph_ids::binary>> = segments
 
     segments =
       Enum.zip([
@@ -257,7 +258,7 @@ defmodule Mudbrick.OpenType do
       {{last, first, delta, offset}, index} ->
         for code <- first..last do
           position = offset + 2 * (code - first) - 2 * (count - index)
-          <<_::binary-size(position), glyph::16, _::binary>> = glyph_ids
+          <<_::binary-size(^position), glyph::16, _::binary>> = glyph_ids
           {code, if(glyph == 0, do: 0, else: glyph + delta &&& 0xFFFF)}
         end
     end)

@@ -89,7 +89,7 @@ defmodule Mudbrick.OpenType.GPOS do
       Enum.map_reduce(1..class1_count, records, fn _, rest ->
         {row, rest} =
           Enum.map_reduce(1..class2_count, rest, fn _, rest ->
-            <<v1::binary-size(size1), v2::binary-size(size2), rest::binary>> = rest
+            <<v1::binary-size(^size1), v2::binary-size(^size2), rest::binary>> = rest
             {{x_advance(format1, v1), x_advance(format2, v2)}, rest}
           end)
 
@@ -105,7 +105,7 @@ defmodule Mudbrick.OpenType.GPOS do
     size1 = value_size(format1)
     size2 = value_size(format2)
 
-    for <<(<<second::16, v1::binary-size(size1), v2::binary-size(size2)>> <-
+    for <<(<<second::16, v1::binary-size(^size1), v2::binary-size(^size2)>> <-
              binary_part(records, 0, count * (2 + size1 + size2)))>>,
         into: %{},
         do: {second, {x_advance(format1, v1), x_advance(format2, v2)}}
@@ -119,7 +119,7 @@ defmodule Mudbrick.OpenType.GPOS do
     skipped = 2 * Enum.count(0..1, &((format >>> &1 &&& 1) == 1))
 
     if (format &&& 0x4) != 0 do
-      <<_::binary-size(skipped), value::signed-16, _::binary>> = record
+      <<_::binary-size(^skipped), value::signed-16, _::binary>> = record
       value
     else
       0

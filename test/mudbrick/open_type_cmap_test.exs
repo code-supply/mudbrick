@@ -6,12 +6,12 @@ defmodule Mudbrick.OpenTypeCMapTest do
   alias Mudbrick.OpenType
 
   setup do
-    {:ok, font: OpenType.parse(source_sans_regular())}
+    {:ok, font: OpenType.parse(libertinus_serif_regular())}
   end
 
   test "maps characters to glyphs", %{font: font} do
-    assert OpenType.glyph_id(font, ?A) == 2
-    assert OpenType.glyph_id(font, ?.) == 1387
+    assert OpenType.glyph_id(font, ?A) == 34
+    assert OpenType.glyph_id(font, ?.) == 15
   end
 
   test "maps unsupported characters to the missing glyph", %{font: font} do
@@ -19,7 +19,7 @@ defmodule Mudbrick.OpenTypeCMapTest do
   end
 
   test "maps glyphs back to characters for text extraction", %{font: font} do
-    assert OpenType.codepoints(font)[2] == [?A]
-    assert OpenType.codepoints(font)[1387] == [?.]
+    assert OpenType.codepoints(font)[34] == [?A]
+    assert OpenType.codepoints(font)[15] == [?.]
   end
 end
