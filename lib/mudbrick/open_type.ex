@@ -42,6 +42,7 @@ defmodule Mudbrick.OpenType do
     |> read_os2()
     |> read_post()
     |> read_hmtx()
+    |> scale_metrics()
     |> read_cmap()
     |> read_kerning()
     |> read_substitutions()
@@ -179,6 +180,25 @@ defmodule Mudbrick.OpenType do
     end
   end
 
+  # PDF measures glyphs in thousandths of an em, whatever grid the font was
+  # designed on, so convert everything the PDF will see up front.
+  defp scale_metrics(font) do
+    scale = &to_pdf_units(font, &1)
+    [x_min, y_min, x_max, y_max] = font.bbox
+
+    %{
+      font
+      | bbox: [scale.(x_min), scale.(y_min), scale.(x_max), scale.(y_max)],
+        ascent: scale.(font.ascent),
+        descent: scale.(font.descent),
+        cap_height: scale.(font.cap_height),
+        glyph_widths: Enum.map(font.glyph_widths, scale),
+        default_width: scale.(font.default_width)
+    }
+  end
+
+  defp to_pdf_units(font, value), do: round(value * 1000 / font.units_per_em)
+
   @cmap_preference [{3, 10}, {0, 6}, {0, 4}, {3, 1}, {0, 3}, {0, 2}, {0, 1}, {0, 0}, {3, 0}]
 
   @doc "Glyph id for a codepoint; 0 (the missing glyph) when unmapped."
@@ -288,7 +308,11 @@ defmodule Mudbrick.OpenType do
 
     glyphs = GSUB.substitute(font.subst_lookups, glyphs)
 
-    Enum.zip(glyphs, GPOS.advance_adjustments(font.kern_lookups, glyphs))
+    adjustments =
+      for kerning <- GPOS.advance_adjustments(font.kern_lookups, glyphs),
+          do: to_pdf_units(font, kerning)
+
+    Enum.zip(glyphs, adjustments)
   end
 
   @doc "Width of a glyph before any kerning."

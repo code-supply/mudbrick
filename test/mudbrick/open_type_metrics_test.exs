@@ -36,6 +36,40 @@ defmodule Mudbrick.OpenTypeMetricsTest do
     assert font.default_width == 500
   end
 
+  describe "a font whose design grid is not 1000 units per em" do
+    # DejaVu Sans is designed on a 2048 unit grid. Expected values are the raw
+    # font units (651, 1540, 1556, -492, 1229, -131) times 1000 / 2048, rounded.
+    setup do
+      {:ok, font: OpenType.parse(dejavu_sans())}
+    end
+
+    test "reports glyph widths in thousandths of an em", %{font: font} do
+      assert OpenType.glyph_width(font, OpenType.glyph_id(font, ?\s)) == 318
+      assert OpenType.glyph_width(font, OpenType.glyph_id(font, ?H)) == 752
+    end
+
+    test "reports the default width in thousandths of an em", %{font: font} do
+      assert font.default_width == 600
+    end
+
+    test "reports ascent and descent in thousandths of an em", %{font: font} do
+      assert font.ascent == 760
+      assert font.descent == -240
+    end
+
+    test "reports the bounding box in thousandths of an em", %{font: font} do
+      assert font.bbox == [-1021, -463, 1793, 1232]
+    end
+
+    test "reports cap height in thousandths of an em", %{font: font} do
+      assert font.cap_height == 700
+    end
+
+    test "reports kerning in thousandths of an em", %{font: font} do
+      assert [{_, -64}, {_, 0}] = OpenType.shape(font, "AV")
+    end
+  end
+
   describe "font descriptor flags" do
     test "flags a serif font as serif" do
       assert (OpenType.parse(libertinus_serif_regular()).flags &&& @flag_serif) == @flag_serif
