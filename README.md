@@ -49,7 +49,8 @@ It's a play on Adobe, which means mudbrick in Spanish.
   WinAnsiEncoding and no special characters. Uses a GenServer for state.
 - [erlguten](https://github.com/hwatkins/erlguten), an antiquated Erlang
   PDF generator.
-- [opentype-elixir](https://github.com/jbowtie/opentype-elixir), used for OTF
-  parsing.
+- [opentype-elixir](https://github.com/jbowtie/opentype-elixir), previously
+  used for OTF parsing, but this lib now implements its own as the project
+  appears to be dead.
 - [ex_image_info](https://github.com/Group4Layers/ex_image_info), used for
   image metadata parsing.
