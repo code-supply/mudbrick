@@ -9,7 +9,8 @@ defmodule Mudbrick.OpenTypeSubsetPropertiesTest do
   alias Mudbrick.OpenType.Subset
 
   @whole_file_checksum 0xB1B0AFBA
-  @runs 25
+  # Raise this to hunt for rare failures, e.g. `PROPERTY_RUNS=1000 mix test`.
+  @runs String.to_integer(System.get_env("PROPERTY_RUNS", "25"))
 
   setup_all do
     font = OpenType.parse(dejavu_sans())
@@ -59,6 +60,16 @@ defmodule Mudbrick.OpenTypeSubsetPropertiesTest do
              binary_part(rest, 0, count * 16))>> do
       {tag, sum, offset, binary_part(font_data, offset, length)}
     end
+  end
+
+  defp glyph_count(font) do
+    <<_version::32, count::16, _::binary>> = OpenType.table(font, "maxp")
+    count
+  end
+
+  defp full_metrics(font) do
+    <<_::binary-size(34), count::16, _::binary>> = OpenType.table(font, "hhea")
+    count
   end
 
   defp loca_format(font) do
@@ -134,7 +145,34 @@ defmodule Mudbrick.OpenTypeSubsetPropertiesTest do
       if glyf_size > 2 * 0xFFFF, do: assert(loca_format(reduced) == 1)
 
       assert byte_size(OpenType.table(reduced, "loca")) ==
-               (count + 1) * if(loca_format(reduced) == 0, do: 2, else: 4)
+               (glyph_count(reduced) + 1) * if(loca_format(reduced) == 0, do: 2, else: 4)
+    end
+  end
+
+  property "the font stops at the last glyph that is kept", %{font: font, glyph_count: count} do
+    check all gids <- glyph_sets(count), max_runs: @runs do
+      reduced = font |> Subset.truetype(gids) |> OpenType.parse()
+
+      assert glyph_count(reduced) == Enum.max(expected_kept(font, gids)) + 1
+    end
+  end
+
+  property "the horizontal metrics always agree with the glyph count", %{
+    font: font,
+    glyph_count: count
+  } do
+    check all gids <- glyph_sets(count), max_runs: @runs do
+      reduced = font |> Subset.truetype(gids) |> OpenType.parse()
+      glyphs = glyph_count(reduced)
+      full = full_metrics(reduced)
+
+      assert full <= glyphs
+      assert full <= full_metrics(font)
+      # A full metric is four bytes. Glyphs after the last one have a two byte side bearing.
+      assert byte_size(OpenType.table(reduced, "hmtx")) == full * 4 + (glyphs - full) * 2
+
+      # Whatever was cut, no glyph beyond the end is described.
+      assert glyphs <= count
     end
   end
 

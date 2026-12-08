@@ -95,6 +95,59 @@ defmodule Mudbrick.OpenTypeSubsetTest do
     assert byte_size(subset(original, "Hello")) * 10 < byte_size(dejavu_sans())
   end
 
+  describe "dropping the glyphs after the last one that is kept" do
+    defp glyph_count(font) do
+      <<_version::32, count::16, _::binary>> = OpenType.table(font, "maxp")
+      count
+    end
+
+    defp full_metrics(font) do
+      <<_::binary-size(34), count::16, _::binary>> = OpenType.table(font, "hhea")
+      count
+    end
+
+    test "leaves the font with no glyphs beyond the last one kept", %{original: original} do
+      reduced = OpenType.parse(subset(original, "Hello"))
+
+      assert glyph_count(reduced) == Enum.max(gids(original, "Hello")) + 1
+      assert glyph_count(reduced) < glyph_count(original)
+    end
+
+    test "keeps one outline offset per glyph, plus the end", %{original: original} do
+      reduced = OpenType.parse(subset(original, "Hello"))
+
+      # Outlines this small use the short, two byte form of offsets.
+      assert byte_size(OpenType.table(reduced, "loca")) == (glyph_count(reduced) + 1) * 2
+    end
+
+    test "keeps one set of horizontal metrics per glyph", %{original: original} do
+      reduced = OpenType.parse(subset(original, "Hello"))
+
+      assert full_metrics(reduced) == glyph_count(reduced)
+      assert byte_size(OpenType.table(reduced, "hmtx")) == glyph_count(reduced) * 4
+    end
+
+    test "keeps the shared width of trailing glyphs when the last glyph is kept", %{
+      original: original
+    } do
+      last = glyph_count(original) - 1
+      reduced = OpenType.parse(Subset.truetype(original, MapSet.new([last])))
+
+      # DejaVu Sans gives its last glyphs a side bearing but no width of their own.
+      assert full_metrics(original) < glyph_count(original)
+      assert glyph_count(reduced) == glyph_count(original)
+      assert full_metrics(reduced) == full_metrics(original)
+      assert OpenType.glyph_width(reduced, last) == OpenType.glyph_width(original, last)
+
+      assert byte_size(OpenType.table(reduced, "hmtx")) ==
+               byte_size(OpenType.table(original, "hmtx"))
+    end
+
+    test "is a very small font when only early glyphs are kept", %{original: original} do
+      assert byte_size(subset(original, "Hello")) < 10_000
+    end
+  end
+
   test "an empty request still produces a usable font", %{original: original} do
     reduced = OpenType.parse(Subset.truetype(original, MapSet.new()))
 

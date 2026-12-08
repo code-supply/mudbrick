@@ -13,26 +13,54 @@ defmodule Mudbrick.OpenType.Subset do
 
   alias Mudbrick.OpenType
 
-  @kept_tables ~w(cvt  fpgm hhea hmtx maxp prep)
+  @kept_tables ~w(cvt  fpgm prep)
   @whole_file_checksum 0xB1B0AFBA
   @head_adjustment_offset 8
   @head_loca_format_offset 50
+  @maxp_glyph_count_offset 4
+  @hhea_full_metrics_offset 34
+  # A full horizontal metric is an advance width and a side bearing. Glyphs
+  # after the last full metric have just a side bearing.
+  @full_metric_size 4
+  @bearing_size 2
   # Offsets in the short form of loca are stored halved in 16 bits.
   @max_short_loca_length 2 * 0xFFFF
 
   @spec truetype(OpenType.t(), Enumerable.t()) :: binary()
   def truetype(%OpenType{outlines: :truetype} = font, glyphs) do
-    keep = with_components(font, MapSet.new([0 | Enum.to_list(glyphs)]))
-    {glyf, loca, loca_format} = outlines(font, keep)
+    keep =
+      font
+      |> with_components(MapSet.new([0 | Enum.to_list(glyphs)]))
+      |> Enum.filter(&(&1 < glyph_count(font)))
+
+    # Glyphs after the last one kept are never referred to, so the font can
+    # simply stop there, rather than carrying an empty slot for each of them.
+    count = Enum.max(keep) + 1
+    {glyf, loca, loca_format} = outlines(font, MapSet.new(keep), count)
 
     tables =
       for tag <- @kept_tables, data = OpenType.table(font, tag), into: %{}, do: {tag, data}
 
     tables
     |> Map.put("head", head(font, loca_format))
+    |> Map.put("maxp", maxp(font, count))
+    |> Map.put("hhea", hhea(font, count))
+    |> Map.put("hmtx", hmtx(font, count))
     |> Map.put("glyf", glyf)
     |> Map.put("loca", loca)
     |> assemble()
+  end
+
+  defp glyph_count(font) do
+    <<_version::32, count::16, _::binary>> = OpenType.table(font, "maxp")
+    count
+  end
+
+  defp full_metrics(font) do
+    <<_::binary-size(@hhea_full_metrics_offset), count::16, _::binary>> =
+      OpenType.table(font, "hhea")
+
+    count
   end
 
   defp with_components(font, glyphs), do: add_components(font, MapSet.to_list(glyphs), glyphs)
@@ -48,11 +76,9 @@ defmodule Mudbrick.OpenType.Subset do
     add_components(font, new ++ pending, MapSet.union(seen, MapSet.new(new)))
   end
 
-  defp outlines(font, keep) do
-    <<_version::32, glyph_count::16, _::binary>> = OpenType.table(font, "maxp")
-
+  defp outlines(font, keep, count) do
     glyphs =
-      for gid <- 0..(glyph_count - 1)//1 do
+      for gid <- 0..(count - 1) do
         if MapSet.member?(keep, gid), do: pad(OpenType.glyph_data(font, gid)), else: <<>>
       end
 
@@ -75,6 +101,31 @@ defmodule Mudbrick.OpenType.Subset do
       _loca_format::16, rest::binary>> = OpenType.table(font, "head")
 
     <<before::binary, 0::32, middle::binary, loca_format::16, rest::binary>>
+  end
+
+  defp maxp(font, count) do
+    <<before::binary-size(@maxp_glyph_count_offset), _count::16, rest::binary>> =
+      OpenType.table(font, "maxp")
+
+    <<before::binary, count::16, rest::binary>>
+  end
+
+  defp hhea(font, count) do
+    <<before::binary-size(@hhea_full_metrics_offset), _full_metrics::16, rest::binary>> =
+      OpenType.table(font, "hhea")
+
+    <<before::binary, min(full_metrics(font), count)::16, rest::binary>>
+  end
+
+  defp hmtx(font, count) do
+    hmtx = OpenType.table(font, "hmtx")
+    full = full_metrics(font)
+
+    if count <= full do
+      binary_part(hmtx, 0, count * @full_metric_size)
+    else
+      binary_part(hmtx, 0, full * @full_metric_size + (count - full) * @bearing_size)
+    end
   end
 
   defp assemble(tables) do
