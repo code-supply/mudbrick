@@ -27,3 +27,4 @@ mudbrick-*.tar
 /.direnv
 test.pdf
 /examples/*.pdf
+/.claude
