@@ -60,8 +60,6 @@ defmodule Mudbrick.OpenType do
     end
   end
 
-  # -- name ------------------------------------------------------------------
-
   defp read_name(font) do
     %{font | name: font |> table("name") |> postscript_name()}
   end
@@ -81,8 +79,6 @@ defmodule Mudbrick.OpenType do
     names[6] || names[4] || names[1] || "NO-VALID-NAME"
   end
 
-  # -- head ------------------------------------------------------------------
-
   defp read_head(font) do
     case table(font, "head") do
       <<_version::32, _revision::32, _checksum_adjustment::32, 0x5F0F3CF5::32, _flags::16,
@@ -94,8 +90,6 @@ defmodule Mudbrick.OpenType do
         %{font | units_per_em: 1000, bbox: [-100, -100, 100, 100]}
     end
   end
-
-  # -- OS/2 ------------------------------------------------------------------
 
   defp read_os2(font) do
     {weight_class, family_class, font} =
@@ -147,8 +141,6 @@ defmodule Mudbrick.OpenType do
   defp force_bold_flag(weight_class) when weight_class >= 600, do: @flag_force_bold
   defp force_bold_flag(_), do: 0
 
-  # -- post ------------------------------------------------------------------
-
   defp read_post(font) do
     case table(font, "post") do
       <<_version::32, mantissa::signed-16, fraction::16, _underline::binary-size(4),
@@ -166,8 +158,6 @@ defmodule Mudbrick.OpenType do
     end
   end
 
-  # -- hmtx ------------------------------------------------------------------
-
   defp read_hmtx(font) do
     with <<_::binary-size(34), metric_count::16>> <- table(font, "hhea"),
          <<_version::32, glyph_count::16, _::binary>> <- table(font, "maxp"),
@@ -184,8 +174,6 @@ defmodule Mudbrick.OpenType do
       _ -> font
     end
   end
-
-  # -- cmap ------------------------------------------------------------------
 
   @cmap_preference [{3, 10}, {0, 6}, {0, 4}, {3, 1}, {0, 3}, {0, 2}, {0, 1}, {0, 0}, {3, 0}]
 
@@ -277,8 +265,6 @@ defmodule Mudbrick.OpenType do
 
   defp cmap_subtable(_unsupported), do: %{}
 
-  # -- kerning ---------------------------------------------------------------
-
   defp read_kerning(font) do
     %{font | kern_lookups: font |> table("GPOS") |> GPOS.read_kern_lookups()}
   end
@@ -286,8 +272,6 @@ defmodule Mudbrick.OpenType do
   defp read_substitutions(font) do
     %{font | subst_lookups: font |> table("GSUB") |> GSUB.read_lookups()}
   end
-
-  # -- layout ----------------------------------------------------------------
 
   @doc """
   Substitutes glyphs for the text and measures how much pair kerning moves each
