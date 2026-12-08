@@ -40,6 +40,7 @@
               in
               [
                 beamPackages.elixir
+                beamPackages.hex
                 (beamPackages.elixir-ls.override { elixir = beamPackages.elixir; })
                 qpdf
                 release
