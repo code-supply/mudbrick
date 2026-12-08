@@ -90,6 +90,53 @@ defmodule Mudbrick.FontTest do
     assert Document.object_with_ref(doc, file.ref)
   end
 
+  describe "embedding a font with TrueType outlines" do
+    setup do
+      data = dejavu_sans()
+      doc = Mudbrick.new(fonts: %{dejavu: data})
+      font = Document.find_object(doc, &match?(%Font{}, &1)).value
+
+      {:ok, data: data, font: font, descendant: font.descendant.value}
+    end
+
+    test "uses a CID font type suited to TrueType", %{descendant: descendant} do
+      assert %Font.CIDFont{type: :CIDFontType2} = descendant
+    end
+
+    test "maps character IDs straight to glyph IDs", %{descendant: descendant} do
+      assert show(descendant) =~ "/CIDToGIDMap /Identity"
+    end
+
+    test "references the font file as a TrueType file", %{descendant: descendant} do
+      descriptor = descendant.descriptor.value
+
+      assert show(descriptor) =~ ~r"/FontFile2 [0-9]+ 0 R"
+      refute show(descriptor) =~ "/FontFile3"
+    end
+
+    test "records the font file's size without claiming it is OpenType", %{
+      data: data,
+      descendant: descendant
+    } do
+      file = descendant.descriptor.value.file.value
+
+      assert %Mudbrick.Stream{
+               data: ^data,
+               additional_entries: %{Length1: length1} = entries
+             } = file
+
+      assert length1 == byte_size(data)
+      refute Map.has_key?(entries, :Subtype)
+    end
+  end
+
+  test "fonts with CFF outlines carry no glyph mapping on the CID font" do
+    doc = Mudbrick.new(fonts: %{bodoni: bodoni_regular()})
+    font = Document.find_object(doc, &match?(%Font{}, &1)).value
+
+    refute show(font.descendant.value) =~ "CIDToGIDMap"
+  end
+
   describe "with compression enabled" do
     test "Length is compressed size, Length1 is uncompressed size" do
       data = bodoni_regular()

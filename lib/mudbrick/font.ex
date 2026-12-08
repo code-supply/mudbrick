@@ -67,7 +67,7 @@ defmodule Mudbrick.Font do
 
           {doc, font} =
             doc
-            |> add_font_file(file_contents)
+            |> add_font_file(file_contents, opentype.outlines)
             |> add_descriptor(opentype, font_name)
             |> add_cid_font(opentype, font_name)
             |> add_font(opentype, font_name, font_opts)
@@ -108,19 +108,22 @@ defmodule Mudbrick.Font do
     end
   end
 
-  defp add_font_file(doc, contents) do
+  defp add_font_file(doc, contents, outlines) do
     doc
     |> Document.add(
       Stream.new(
         compress: doc.compress,
         data: contents,
-        additional_entries: %{
-          Length1: byte_size(contents),
-          Subtype: :OpenType
-        }
+        additional_entries: font_file_entries(contents, outlines)
       )
     )
   end
+
+  defp font_file_entries(contents, :cff),
+    do: %{Length1: byte_size(contents), Subtype: :OpenType}
+
+  defp font_file_entries(contents, :truetype),
+    do: %{Length1: byte_size(contents)}
 
   defp add_descriptor(doc, opentype, font_name) do
     doc
@@ -130,6 +133,7 @@ defmodule Mudbrick.Font do
         cap_height: opentype.cap_height,
         descent: opentype.descent,
         file: &1,
+        file_key: file_key(opentype.outlines),
         flags: opentype.flags,
         font_name: font_name,
         bounding_box: opentype.bbox,
@@ -145,12 +149,22 @@ defmodule Mudbrick.Font do
       &Font.CIDFont.new(
         default_width: opentype.default_width,
         descriptor: &1,
-        type: :CIDFontType0,
+        type: cid_font_type(opentype.outlines),
+        cid_to_gid_map: cid_to_gid_map(opentype.outlines),
         font_name: font_name,
         widths: opentype.glyph_widths
       )
     )
   end
+
+  defp file_key(:cff), do: :FontFile3
+  defp file_key(:truetype), do: :FontFile2
+
+  defp cid_font_type(:cff), do: :CIDFontType0
+  defp cid_font_type(:truetype), do: :CIDFontType2
+
+  defp cid_to_gid_map(:cff), do: nil
+  defp cid_to_gid_map(:truetype), do: :Identity
 
   defp add_font({doc, cid_font}, opentype, font_name, font_opts) do
     doc
