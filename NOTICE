@@ -1,0 +1,23 @@
+Mudbrick
+Copyright (c) 2026 Andrew Bruce
+Licensed under the MIT License (see LICENSE).
+
+Third-party acknowledgements
+----------------------------
+
+Mudbrick.OpenType and the modules under lib/mudbrick/open_type/ read OpenType
+and TrueType font files (naming, metrics, character mapping, glyph
+substitution and pair kerning). They replace the `opentype` library by
+John C Barstow (https://github.com/jbowtie/opentype-elixir), which Mudbrick
+previously depended on and which is licensed under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+The code was written from the OpenType and PDF specifications, but the
+author consulted the `opentype` source while doing so. A few details follow
+its choices, in particular the order of preference between character map
+encodings and the approximation of the PDF StemV descriptor value, which
+that library attributes to the pdflib sources. No source files were copied.
+
+Layout results are verified against HarfBuzz (https://harfbuzz.github.io,
+MIT-style licence) output, which is used only as a test oracle; no HarfBuzz
+code is included.
