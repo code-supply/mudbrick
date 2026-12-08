@@ -5,6 +5,7 @@ defmodule Mudbrick.OpenTypeSubsetTest do
   import Mudbrick.TestHelper
 
   alias Mudbrick.OpenType
+  alias Mudbrick.OpenType.CFF
   alias Mudbrick.OpenType.Subset
 
   @whole_file_checksum 0xB1B0AFBA
@@ -145,6 +146,68 @@ defmodule Mudbrick.OpenTypeSubsetTest do
 
     test "is a very small font when only early glyphs are kept", %{original: original} do
       assert byte_size(subset(original, "Hello")) < 10_000
+    end
+  end
+
+  describe "a font with CFF outlines" do
+    setup do
+      font = OpenType.parse(libertinus_serif_regular())
+      text = "Hello, world"
+      kept = gids(font, text)
+      {:ok, data} = Subset.cff(font, kept)
+
+      {:ok, cff_font: font, kept: kept, data: data, reduced: OpenType.parse(data)}
+    end
+
+    test "is still a font with CFF outlines", %{data: data, reduced: reduced} do
+      assert <<"OTTO", _::binary>> = data
+      assert reduced.outlines == :cff
+    end
+
+    test "keeps the outlines of the glyphs asked for", ctx do
+      {:ok, original_cff} = CFF.parse(OpenType.table(ctx.cff_font, "CFF "))
+      {:ok, reduced_cff} = CFF.parse(OpenType.table(ctx.reduced, "CFF "))
+
+      for gid <- ctx.kept do
+        assert Enum.at(reduced_cff.charstrings, gid) == Enum.at(original_cff.charstrings, gid)
+      end
+    end
+
+    test "keeps glyph ids and widths unchanged", ctx do
+      assert ctx.reduced.units_per_em == ctx.cff_font.units_per_em
+
+      for gid <- ctx.kept do
+        assert OpenType.glyph_width(ctx.reduced, gid) == OpenType.glyph_width(ctx.cff_font, gid)
+      end
+    end
+
+    test "keeps only the tables needed to draw glyphs", %{data: data} do
+      tags = data |> directory() |> Enum.map(&elem(&1, 0))
+
+      for required <- ["CFF ", "head", "hhea", "hmtx", "maxp"], do: assert(required in tags)
+      for unneeded <- ~w(GSUB GPOS GDEF cmap name post), do: refute(unneeded in tags)
+    end
+
+    test "is a small fraction of the size of the whole font", %{data: data} do
+      assert byte_size(data) * 5 < byte_size(libertinus_serif_regular())
+    end
+
+    test "adds up to the magic number, with every table's checksum recorded", %{data: data} do
+      assert checksum(data) == @whole_file_checksum
+
+      for {tag, recorded, table} <- directory(data) do
+        table = if tag == "head", do: put_adjustment(table, 0), else: table
+        assert recorded == checksum(table), "wrong checksum for #{tag}"
+      end
+    end
+
+    test "tables start on four byte boundaries", %{data: data} do
+      <<_::32, count::16, _::48, rest::binary>> = data
+
+      for <<(<<_tag::binary-size(4), _sum::32, offset::32, _length::32>> <-
+               binary_part(rest, 0, count * 16))>> do
+        assert rem(offset, 4) == 0
+      end
     end
   end
 

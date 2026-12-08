@@ -6,6 +6,7 @@ defmodule Mudbrick.FontSubsettingTest do
 
   alias Mudbrick.Font.Subset
   alias Mudbrick.OpenType
+  alias Mudbrick.OpenType.CFF
 
   defp rendered(text, opts) do
     {doc, _} =
@@ -100,11 +101,20 @@ defmodule Mudbrick.FontSubsettingTest do
                tagged_names(%{dejavu: dejavu_sans()}, "Goodbye")
     end
 
-    test "is untouched when the font was not reduced" do
-      assert tagged_names(%{bodoni: bodoni_regular()}, "Hello") == []
+    test "is tagged for fonts with CFF outlines too" do
+      assert [
+               [tag, "LibreBodoni-Regular"],
+               [tag, "LibreBodoni-Regular"],
+               [tag, "LibreBodoni-Regular"]
+             ] =
+               tagged_names(%{bodoni: bodoni_regular()}, "Hello")
+    end
 
-      assert rendered_with(%{bodoni: bodoni_regular()}, "Hello") =~
-               "/BaseFont /LibreBodoni-Regular"
+    test "is untouched when the font could not be reduced" do
+      fonts = %{bodoni: with_unreadable_cff(bodoni_regular())}
+
+      assert tagged_names(fonts, "Hello") == []
+      assert rendered_with(fonts, "Hello") =~ "/BaseFont /LibreBodoni-Regular"
     end
 
     test "is untouched without the option" do
@@ -115,12 +125,49 @@ defmodule Mudbrick.FontSubsettingTest do
     end
   end
 
-  describe "with the option and a font with CFF outlines" do
-    test "keeps the whole font" do
-      doc = subsetted(%{bodoni: bodoni_regular()}, [{"Hello", :bodoni}])
+  # A copy of the font whose CFF table can't be read, as if its outlines were
+  # of a kind that is not safe to reduce. Everything else about it still works.
+  defp with_unreadable_cff(font_data) do
+    {offset, _length} = OpenType.parse(font_data).tables["CFF "]
+    <<before::binary-size(^offset), _major_version, rest::binary>> = font_data
 
-      assert [{_length1, file}] = embedded_font_files(doc)
-      assert file == bodoni_regular()
+    <<before::binary, 9, rest::binary>>
+  end
+
+  describe "with the option and a font with CFF outlines" do
+    test "embeds only the outlines of the glyphs that were drawn" do
+      doc = subsetted(%{bodoni: bodoni_regular()}, [{"Hello", :bodoni}])
+      [{_length1, file}] = embedded_font_files(doc)
+
+      original = OpenType.parse(bodoni_regular())
+      reduced = OpenType.parse(file)
+      {:ok, original_cff} = CFF.parse(OpenType.table(original, "CFF "))
+      {:ok, reduced_cff} = CFF.parse(OpenType.table(reduced, "CFF "))
+
+      assert reduced.outlines == :cff
+
+      for char <- ~c"Helo" do
+        gid = OpenType.glyph_id(original, char)
+        assert Enum.at(reduced_cff.charstrings, gid) == Enum.at(original_cff.charstrings, gid)
+      end
+
+      other = OpenType.glyph_id(original, ?z)
+      assert Enum.at(reduced_cff.charstrings, other) == <<14>>
+      assert byte_size(file) * 2 < byte_size(bodoni_regular())
+    end
+
+    test "records the size of the reduced font file" do
+      doc = subsetted(%{bodoni: bodoni_regular()}, [{"Hello", :bodoni}])
+      [{length1, file}] = embedded_font_files(doc)
+
+      assert length1 == byte_size(file)
+    end
+
+    test "keeps the whole font when it could not be reduced" do
+      font = with_unreadable_cff(bodoni_regular())
+      doc = subsetted(%{bodoni: font}, [{"Hello", :bodoni}])
+
+      assert [{_length1, ^font}] = embedded_font_files(doc)
     end
 
     test "still describes only the glyphs that were drawn" do
@@ -129,17 +176,19 @@ defmodule Mudbrick.FontSubsettingTest do
       assert output =~ "\n2 beginbfchar"
     end
 
-    test "does not stop a TrueType font in the same document being reduced" do
+    test "reduces every font in the document, whatever kind of outlines it has" do
       doc =
         subsetted(
           %{bodoni: bodoni_regular(), dejavu: dejavu_sans()},
           [{"Hello", :bodoni}, {"Hello", :dejavu}]
         )
 
-      files = embedded_font_files(doc) |> Enum.map(&elem(&1, 1))
+      for {_length1, file} <- embedded_font_files(doc) do
+        assert byte_size(file) * 2 < byte_size(bodoni_regular()) or
+                 byte_size(file) * 10 < byte_size(dejavu_sans())
+      end
 
-      assert bodoni_regular() in files
-      assert Enum.any?(files, &(byte_size(&1) * 10 < byte_size(dejavu_sans())))
+      refute bodoni_regular() in Enum.map(embedded_font_files(doc), &elem(&1, 1))
     end
   end
 

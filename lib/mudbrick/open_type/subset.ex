@@ -1,17 +1,23 @@
 defmodule Mudbrick.OpenType.Subset do
   @moduledoc false
 
-  # Cuts a font with TrueType outlines down to the glyphs a document draws.
+  # Cuts a font down to the glyphs a document draws.
   #
   # Glyph ids are left alone, so everything that already refers to glyphs (the
   # text in content streams, glyph widths) stays valid. Outlines of unused
   # glyphs are emptied rather than renumbered, and tables that only matter for
   # laying out text (substitution, kerning, character mapping) are dropped,
   # since text is already laid out by the time it reaches a PDF.
+  #
+  # Fonts with TrueType outlines also lose the glyphs after the last one kept.
 
   import Bitwise
 
   alias Mudbrick.OpenType
+  alias Mudbrick.OpenType.CFF
+
+  @truetype_version 0x00010000
+  @cff_version 0x4F54544F
 
   @kept_tables ~w(cvt  fpgm prep)
   @whole_file_checksum 0xB1B0AFBA
@@ -48,7 +54,26 @@ defmodule Mudbrick.OpenType.Subset do
     |> Map.put("hmtx", hmtx(font, count))
     |> Map.put("glyf", glyf)
     |> Map.put("loca", loca)
-    |> assemble()
+    |> assemble(@truetype_version)
+  end
+
+  @doc """
+  Cuts a font with CFF outlines down to the glyphs a document draws. Gives an
+  error for fonts whose outlines can't be safely reduced, like those built from
+  accented characters or with calculated subroutine numbers.
+  """
+  @spec cff(OpenType.t(), Enumerable.t()) :: {:ok, binary()} | {:error, atom()}
+  def cff(%OpenType{outlines: :cff} = font, glyphs) do
+    with {:ok, cff} <- CFF.subset(OpenType.table(font, "CFF "), glyphs) do
+      tables =
+        for tag <- ~w(head hhea hmtx maxp), into: %{}, do: {tag, OpenType.table(font, tag)}
+
+      {:ok,
+       tables
+       |> Map.update!("head", &without_adjustment/1)
+       |> Map.put("CFF ", cff)
+       |> assemble(@cff_version)}
+    end
   end
 
   defp glyph_count(font) do
@@ -95,6 +120,9 @@ defmodule Mudbrick.OpenType.Subset do
   defp loca(offsets, 0), do: for(offset <- offsets, into: <<>>, do: <<div(offset, 2)::16>>)
   defp loca(offsets, 1), do: for(offset <- offsets, into: <<>>, do: <<offset::32>>)
 
+  defp without_adjustment(<<before::binary-size(@head_adjustment_offset), _::32, rest::binary>>),
+    do: <<before::binary, 0::32, rest::binary>>
+
   defp head(font, loca_format) do
     <<before::binary-size(@head_adjustment_offset), _adjustment::32,
       middle::binary-size(@head_loca_format_offset - @head_adjustment_offset - 4),
@@ -128,7 +156,7 @@ defmodule Mudbrick.OpenType.Subset do
     end
   end
 
-  defp assemble(tables) do
+  defp assemble(tables, version) do
     sorted = Enum.sort(tables)
     count = length(sorted)
     first_offset = 12 + 16 * count
@@ -144,16 +172,16 @@ defmodule Mudbrick.OpenType.Subset do
       end
 
     body = for {_tag, _sum, _offset, _length, data} <- entries, into: <<>>, do: data
-    unadjusted = <<header(count)::binary, directory::binary, body::binary>>
+    unadjusted = <<header(count, version)::binary, directory::binary, body::binary>>
 
     put_adjustment(unadjusted, entries, @whole_file_checksum - checksum(unadjusted))
   end
 
-  defp header(count) do
+  defp header(count, version) do
     search_range = 16 * (1 <<< floor(:math.log2(count)))
     entry_selector = floor(:math.log2(count))
 
-    <<0x00010000::32, count::16, search_range::16, entry_selector::16,
+    <<version::32, count::16, search_range::16, entry_selector::16,
       16 * count - search_range::16>>
   end
 
