@@ -1,7 +1,9 @@
 defmodule Mudbrick.Font.CMap do
   @moduledoc false
 
+  # When `glyphs` is a set of glyph ids, only those glyphs are mapped.
   defstruct compress: false,
+            glyphs: nil,
             parsed: nil
 
   def new(opts) do
@@ -13,6 +15,7 @@ defmodule Mudbrick.Font.CMap do
       pairs =
         cmap.parsed
         |> Mudbrick.OpenType.codepoints()
+        |> Enum.filter(fn {gid, _codepoints} -> mapped?(cmap.glyphs, gid) end)
         |> Enum.map(fn {gid, codepoints} ->
           ["<", Mudbrick.to_hex(gid), "> <", utf16_hex(codepoints), ">\n"]
         end)
@@ -55,6 +58,9 @@ defmodule Mudbrick.Font.CMap do
         )
       )
     end
+
+    defp mapped?(nil, _gid), do: true
+    defp mapped?(glyphs, gid), do: MapSet.member?(glyphs, gid)
 
     defp utf16_hex(codepoints) do
       codepoints

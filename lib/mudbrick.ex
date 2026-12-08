@@ -106,6 +106,8 @@ defmodule Mudbrick do
   - `:compress` - when set to `true`, apply deflate compression to streams (if
     compression saves space). Default: `false`
   - `:fonts` - register OTF or built-in fonts for later use.
+  - `:subset_fonts` - when set to `true`, describe only the glyphs the document
+    draws, rather than every glyph in each font, when rendering. Default: `false`
   - `:images` - register images for later use.
 
   The following options define metadata for the document:

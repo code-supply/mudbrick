@@ -1,11 +1,13 @@
 defmodule Mudbrick.Document do
   @type t :: %__MODULE__{
           compress: boolean(),
-          objects: list()
+          objects: list(),
+          subset_fonts: boolean()
         }
 
   defstruct compress: false,
-            objects: []
+            objects: [],
+            subset_fonts: false
 
   alias Mudbrick.Catalog
   alias Mudbrick.Document
@@ -18,6 +20,7 @@ defmodule Mudbrick.Document do
 
   @type option ::
           {:compress, boolean()}
+          | {:subset_fonts, boolean()}
           | {:fonts, map()}
           | {:images, map()}
           | {:producer, String.t()}
@@ -36,7 +39,7 @@ defmodule Mudbrick.Document do
 
     {doc, font_objects} =
       Font.add_objects(
-        %Document{compress: compress},
+        %Document{compress: compress, subset_fonts: Keyword.get(opts, :subset_fonts, false)},
         Keyword.get(opts, :fonts, [])
       )
 

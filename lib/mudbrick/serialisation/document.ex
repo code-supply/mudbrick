@@ -5,7 +5,9 @@ defimpl Mudbrick.Object, for: Mudbrick.Document do
   alias Mudbrick.Document
   alias Mudbrick.Object
 
-  def to_iodata(%Document{objects: raw_objects} = doc) do
+  def to_iodata(%Document{} = doc) do
+    %Document{objects: raw_objects} = doc = Mudbrick.Font.Subset.apply(doc)
+
     header = "%PDF-2.0\n%����"
     objects = raw_objects |> Enum.reverse() |> Enum.map(&Object.to_iodata/1)
     sections = [header | objects]
