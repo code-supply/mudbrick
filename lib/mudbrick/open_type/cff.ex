@@ -13,7 +13,13 @@ defmodule Mudbrick.OpenType.CFF do
   # Only name-keyed fonts are understood. CID-keyed fonts, which spread their
   # outlines across several font dictionaries, are refused.
 
+  alias Mudbrick.OpenType.CFF.Charstring
+
+  @endchar <<14>>
+  @return <<11>>
+
   @top_charset 15
+  @top_encoding 16
   @top_charstrings 17
   @top_private 18
   @top_ros {12, 30}
@@ -69,6 +75,121 @@ defmodule Mudbrick.OpenType.CFF do
   end
 
   def parse(_other), do: {:error, :not_cff}
+
+  @doc """
+  Cuts a CFF table down to some glyphs. Outline programs of other glyphs, and
+  subroutines that none of the kept glyphs call, are replaced with the
+  shortest valid program, so glyph ids and subroutine numbers don't change.
+  """
+  @spec subset(binary(), Enumerable.t()) :: {:ok, binary()} | {:error, atom()}
+  def subset(table, glyphs) do
+    with {:ok, cff} <- parse(table),
+         keep = keep_set(cff, glyphs),
+         {:ok, {local, global}} <- used_subroutines(cff, keep) do
+      {:ok, rebuild(cff, keep, local, global)}
+    end
+  end
+
+  defp keep_set(cff, glyphs) do
+    count = length(cff.charstrings)
+
+    glyphs
+    |> Enum.filter(&(&1 < count))
+    |> MapSet.new()
+    |> MapSet.put(0)
+  end
+
+  defp used_subroutines(cff, keep) do
+    charstrings = List.to_tuple(cff.charstrings)
+
+    Enum.reduce_while(keep, {:ok, {MapSet.new(), MapSet.new()}}, fn gid, {:ok, {local, global}} ->
+      case Charstring.subroutines(elem(charstrings, gid), cff.local_subrs, cff.global_subrs) do
+        {:ok, {l, g}} -> {:cont, {:ok, {MapSet.union(local, l), MapSet.union(global, g)}}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp rebuild(cff, keep, local, global) do
+    charstrings =
+      for {charstring, gid} <- Enum.with_index(cff.charstrings) do
+        if MapSet.member?(keep, gid), do: charstring, else: @endchar
+      end
+
+    global_index = index(blank_unused(cff.global_subrs, global))
+    charstrings_index = index(charstrings)
+
+    local_index =
+      if cff.local_subrs == [], do: <<>>, else: index(blank_unused(cff.local_subrs, local))
+
+    # Offsets are written with a fixed width, so each DICT's size is known
+    # before the offsets it contains are.
+    private_size = byte_size(private_dict(cff, 0))
+    private = private_dict(cff, private_size)
+
+    top_index_size = byte_size(index([top_dict(cff, 0, 0, private_size, 0)]))
+
+    charset_position =
+      byte_size(cff.header) + byte_size(cff.names) + top_index_size + byte_size(cff.strings) +
+        byte_size(global_index)
+
+    charstrings_position = charset_position + byte_size(cff.charset)
+    private_position = charstrings_position + byte_size(charstrings_index)
+
+    charset_operand = if cff.charset_offset <= 2, do: cff.charset_offset, else: charset_position
+    top = top_dict(cff, charset_operand, charstrings_position, private_size, private_position)
+
+    IO.iodata_to_binary([
+      cff.header,
+      cff.names,
+      index([top]),
+      cff.strings,
+      global_index,
+      cff.charset,
+      charstrings_index,
+      private,
+      local_index
+    ])
+  end
+
+  defp blank_unused(subrs, used) do
+    for {subr, index} <- Enum.with_index(subrs) do
+      if MapSet.member?(used, index), do: subr, else: @return
+    end
+  end
+
+  # The font's settings, bar the offsets that have moved. The encoding is left
+  # out, since PDF readers never use it.
+  defp top_dict(cff, charset, charstrings, private_size, private_position) do
+    settings =
+      for {operator, _operands, original} <- cff.top_dict,
+          operator not in [@top_charset, @top_encoding, @top_charstrings, @top_private],
+          do: original
+
+    IO.iodata_to_binary([
+      settings,
+      fixed(charset),
+      @top_charset,
+      fixed(charstrings),
+      @top_charstrings,
+      fixed(private_size),
+      fixed(private_position),
+      @top_private
+    ])
+  end
+
+  # The local subroutines follow the Private DICT directly, so their offset,
+  # which counts from the start of the Private DICT, is the DICT's own size.
+  defp private_dict(cff, subrs_offset) do
+    IO.iodata_to_binary(
+      for {operator, _operands, original} <- cff.private_dict do
+        if operator == @private_subrs, do: [fixed(subrs_offset), @private_subrs], else: original
+      end
+    )
+  end
+
+  # A number that always takes five bytes, whatever its size.
+  defp fixed(number), do: <<29, number::signed-32>>
 
   defp slice(table, from, until), do: binary_part(table, from, until - from)
 
