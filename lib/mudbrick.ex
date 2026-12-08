@@ -106,8 +106,11 @@ defmodule Mudbrick do
   - `:compress` - when set to `true`, apply deflate compression to streams (if
     compression saves space). Default: `false`
   - `:fonts` - register OTF or built-in fonts for later use.
-  - `:subset_fonts` - when set to `true`, describe only the glyphs the document
-    draws, rather than every glyph in each font, when rendering. Default: `false`
+  - `:subset_fonts` - when set to `true`, embed only the glyphs the document
+    draws, rather than every glyph in each font. This can shrink a document
+    enormously. Fonts with TrueType outlines are reduced completely. Fonts
+    with CFF outlines (most `.otf` files) are embedded whole, but still only
+    describe the glyphs that are drawn. Default: `false`
   - `:images` - register images for later use.
 
   The following options define metadata for the document:

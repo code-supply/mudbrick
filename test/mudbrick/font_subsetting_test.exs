@@ -75,6 +75,46 @@ defmodule Mudbrick.FontSubsettingTest do
     end
   end
 
+  describe "the name of a reduced font" do
+    defp tagged_names(fonts, text) do
+      output = rendered_with(fonts, text)
+      Regex.scan(~r"/(?:BaseFont|FontName) /([A-Z]{6})\+(\S+)", output, capture: :all_but_first)
+    end
+
+    test "is prefixed with six capital letters, as the PDF standard asks" do
+      names = tagged_names(%{dejavu: dejavu_sans()}, "Hello")
+
+      # The Type0 font, the CID font and the font descriptor.
+      assert [[tag, "DejaVuSans"], [tag, "DejaVuSans"], [tag, "DejaVuSans"]] = names
+    end
+
+    test "is the same every time for the same glyphs" do
+      names = tagged_names(%{dejavu: dejavu_sans()}, "Hello")
+
+      assert names != []
+      assert names == tagged_names(%{dejavu: dejavu_sans()}, "Hello")
+    end
+
+    test "differs when different glyphs are kept" do
+      refute tagged_names(%{dejavu: dejavu_sans()}, "Hello") ==
+               tagged_names(%{dejavu: dejavu_sans()}, "Goodbye")
+    end
+
+    test "is untouched when the font was not reduced" do
+      assert tagged_names(%{bodoni: bodoni_regular()}, "Hello") == []
+
+      assert rendered_with(%{bodoni: bodoni_regular()}, "Hello") =~
+               "/BaseFont /LibreBodoni-Regular"
+    end
+
+    test "is untouched without the option" do
+      output = rendered("Hello", [])
+
+      assert output =~ "/BaseFont /DejaVuSans"
+      refute output =~ ~r"/[A-Z]{6}\+DejaVuSans"
+    end
+  end
+
   describe "with the option and a font with CFF outlines" do
     test "keeps the whole font" do
       doc = subsetted(%{bodoni: bodoni_regular()}, [{"Hello", :bodoni}])
