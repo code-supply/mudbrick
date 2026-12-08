@@ -17,16 +17,14 @@ Currently working:
 - Coloured text.
 - JPEG images.
 - Compression.
-- Font subsetting for fonts with TrueType outlines, so that documents only
-  carry the glyphs they draw. Opt in with `subset_fonts: true`. Fonts with CFF
-  outlines (most `.otf` files) are not yet reduced, so they stay whole.
+- Font subsetting, so that documents only carry the glyphs they draw. Opt in
+  with `subset_fonts: true`. Works for fonts with TrueType or CFF outlines.
 - Underline with colour and thickness options.
 - Basic line drawing.
 
 To do:
 
 - Other image formats.
-- Font subsetting for fonts with CFF outlines.
 - Vector graphics.
 - Strikethrough.
 - Text highlight.

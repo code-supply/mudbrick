@@ -108,9 +108,10 @@ defmodule Mudbrick do
   - `:fonts` - register OTF or built-in fonts for later use.
   - `:subset_fonts` - when set to `true`, embed only the glyphs the document
     draws, rather than every glyph in each font. This can shrink a document
-    enormously. Fonts with TrueType outlines are reduced completely. Fonts
-    with CFF outlines (most `.otf` files) are embedded whole, but still only
-    describe the glyphs that are drawn. Default: `false`
+    enormously. Works for fonts with TrueType outlines and for fonts with CFF
+    outlines (most `.otf` files). A font whose outlines can't be safely
+    reduced is embedded whole, and still only describes the glyphs that are
+    drawn. Default: `false`
   - `:images` - register images for later use.
 
   The following options define metadata for the document:
