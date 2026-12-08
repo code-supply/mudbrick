@@ -1,0 +1,129 @@
+defmodule Mudbrick.OpenType.Subset do
+  @moduledoc false
+
+  # Cuts a font with TrueType outlines down to the glyphs a document draws.
+  #
+  # Glyph ids are left alone, so everything that already refers to glyphs (the
+  # text in content streams, glyph widths) stays valid. Outlines of unused
+  # glyphs are emptied rather than renumbered, and tables that only matter for
+  # laying out text (substitution, kerning, character mapping) are dropped,
+  # since text is already laid out by the time it reaches a PDF.
+
+  import Bitwise
+
+  alias Mudbrick.OpenType
+
+  @kept_tables ~w(cvt  fpgm hhea hmtx maxp prep)
+  @whole_file_checksum 0xB1B0AFBA
+  @head_adjustment_offset 8
+  @head_loca_format_offset 50
+  # Offsets in the short form of loca are stored halved in 16 bits.
+  @max_short_loca_length 2 * 0xFFFF
+
+  @spec truetype(OpenType.t(), Enumerable.t()) :: binary()
+  def truetype(%OpenType{outlines: :truetype} = font, glyphs) do
+    keep = with_components(font, MapSet.new([0 | Enum.to_list(glyphs)]))
+    {glyf, loca, loca_format} = outlines(font, keep)
+
+    tables =
+      for tag <- @kept_tables, data = OpenType.table(font, tag), into: %{}, do: {tag, data}
+
+    tables
+    |> Map.put("head", head(font, loca_format))
+    |> Map.put("glyf", glyf)
+    |> Map.put("loca", loca)
+    |> assemble()
+  end
+
+  defp with_components(font, glyphs), do: add_components(font, MapSet.to_list(glyphs), glyphs)
+
+  defp add_components(_font, [], seen), do: seen
+
+  defp add_components(font, [gid | pending], seen) do
+    new =
+      font
+      |> OpenType.glyph_components(gid)
+      |> Enum.reject(&MapSet.member?(seen, &1))
+
+    add_components(font, new ++ pending, MapSet.union(seen, MapSet.new(new)))
+  end
+
+  defp outlines(font, keep) do
+    <<_version::32, glyph_count::16, _::binary>> = OpenType.table(font, "maxp")
+
+    glyphs =
+      for gid <- 0..(glyph_count - 1)//1 do
+        if MapSet.member?(keep, gid), do: pad(OpenType.glyph_data(font, gid)), else: <<>>
+      end
+
+    offsets =
+      glyphs
+      |> Enum.scan(0, &(byte_size(&1) + &2))
+      |> then(&[0 | &1])
+
+    format = if List.last(offsets) <= @max_short_loca_length, do: 0, else: 1
+
+    {IO.iodata_to_binary(glyphs), loca(offsets, format), format}
+  end
+
+  defp loca(offsets, 0), do: for(offset <- offsets, into: <<>>, do: <<div(offset, 2)::16>>)
+  defp loca(offsets, 1), do: for(offset <- offsets, into: <<>>, do: <<offset::32>>)
+
+  defp head(font, loca_format) do
+    <<before::binary-size(@head_adjustment_offset), _adjustment::32,
+      middle::binary-size(@head_loca_format_offset - @head_adjustment_offset - 4),
+      _loca_format::16, rest::binary>> = OpenType.table(font, "head")
+
+    <<before::binary, 0::32, middle::binary, loca_format::16, rest::binary>>
+  end
+
+  defp assemble(tables) do
+    sorted = Enum.sort(tables)
+    count = length(sorted)
+    first_offset = 12 + 16 * count
+
+    {entries, _next_offset} =
+      Enum.map_reduce(sorted, first_offset, fn {tag, data}, offset ->
+        {{tag, checksum(data), offset, byte_size(data), pad(data)}, offset + padded_size(data)}
+      end)
+
+    directory =
+      for {tag, sum, offset, length, _data} <- entries, into: <<>> do
+        <<tag::binary-size(4), sum::32, offset::32, length::32>>
+      end
+
+    body = for {_tag, _sum, _offset, _length, data} <- entries, into: <<>>, do: data
+    unadjusted = <<header(count)::binary, directory::binary, body::binary>>
+
+    put_adjustment(unadjusted, entries, @whole_file_checksum - checksum(unadjusted))
+  end
+
+  defp header(count) do
+    search_range = 16 * (1 <<< floor(:math.log2(count)))
+    entry_selector = floor(:math.log2(count))
+
+    <<0x00010000::32, count::16, search_range::16, entry_selector::16,
+      16 * count - search_range::16>>
+  end
+
+  defp put_adjustment(file, entries, adjustment) do
+    {_tag, _sum, head_offset, _length, _data} = List.keyfind(entries, "head", 0)
+    at = head_offset + @head_adjustment_offset
+    <<before::binary-size(^at), _::32, rest::binary>> = file
+    wrapped = adjustment &&& 0xFFFFFFFF
+
+    <<before::binary, wrapped::32, rest::binary>>
+  end
+
+  defp checksum(data) do
+    padded = pad(data)
+
+    for <<word::32 <- padded>>, reduce: 0 do
+      sum -> sum + word &&& 0xFFFFFFFF
+    end
+  end
+
+  defp pad(data), do: <<data::binary, 0::size((padded_size(data) - byte_size(data)) * 8)>>
+
+  defp padded_size(data), do: byte_size(data) + 3 &&& bnot(3)
+end

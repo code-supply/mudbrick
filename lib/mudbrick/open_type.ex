@@ -9,6 +9,8 @@ defmodule Mudbrick.OpenType do
   alias Mudbrick.OpenType.GPOS
   alias Mudbrick.OpenType.GSUB
 
+  @type t :: %__MODULE__{}
+
   @derive {Inspect, only: [:name, :units_per_em]}
   defstruct data: <<>>,
             tables: %{},
@@ -58,7 +60,8 @@ defmodule Mudbrick.OpenType do
         do: {tag, {offset, length}}
   end
 
-  defp table(font, tag) do
+  @doc "The raw bytes of a table, or `nil` if the font doesn't have it."
+  def table(font, tag) do
     case font.tables do
       %{^tag => {offset, length}} -> binary_part(font.data, offset, length)
       _ -> nil
