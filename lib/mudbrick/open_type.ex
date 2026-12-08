@@ -315,6 +315,75 @@ defmodule Mudbrick.OpenType do
     Enum.zip(glyphs, adjustments)
   end
 
+  @doc """
+  The raw outline data of a glyph in a font with TrueType outlines. Empty for
+  glyphs without an outline (like a space), glyphs the font doesn't have, and
+  fonts that don't have TrueType outlines.
+  """
+  def glyph_data(%{outlines: :truetype} = font, gid) do
+    with <<_::binary-size(50), format::signed-16, _::binary>> <- table(font, "head"),
+         loca when is_binary(loca) <- table(font, "loca"),
+         glyf when is_binary(glyf) <- table(font, "glyf"),
+         {start, finish} when finish > start <- glyph_range(loca, format, gid),
+         true <- finish <= byte_size(glyf) do
+      binary_part(glyf, start, finish - start)
+    else
+      _ -> <<>>
+    end
+  end
+
+  def glyph_data(_font, _gid), do: <<>>
+
+  defp glyph_range(loca, 0, gid) do
+    skip = gid * 2
+
+    case loca do
+      <<_::binary-size(^skip), start::16, finish::16, _::binary>> -> {start * 2, finish * 2}
+      _ -> nil
+    end
+  end
+
+  defp glyph_range(loca, 1, gid) do
+    skip = gid * 4
+
+    case loca do
+      <<_::binary-size(^skip), start::32, finish::32, _::binary>> -> {start, finish}
+      _ -> nil
+    end
+  end
+
+  @doc "The glyphs a composite glyph is built from. Empty for simple glyphs."
+  def glyph_components(font, gid) do
+    case glyph_data(font, gid) do
+      <<contours::signed-16, _bounds::binary-size(8), components::binary>> when contours < 0 ->
+        component_glyphs(components, [])
+
+      _ ->
+        []
+    end
+  end
+
+  @more_components 0x0020
+
+  defp component_glyphs(<<flags::16, gid::16, rest::binary>>, acc) do
+    skip = argument_size(flags) + transform_size(flags)
+    <<_::binary-size(^skip), rest::binary>> = rest
+
+    if (flags &&& @more_components) != 0 do
+      component_glyphs(rest, [gid | acc])
+    else
+      Enum.reverse([gid | acc])
+    end
+  end
+
+  defp argument_size(flags) when (flags &&& 0x0001) != 0, do: 4
+  defp argument_size(_flags), do: 2
+
+  defp transform_size(flags) when (flags &&& 0x0008) != 0, do: 2
+  defp transform_size(flags) when (flags &&& 0x0040) != 0, do: 4
+  defp transform_size(flags) when (flags &&& 0x0080) != 0, do: 8
+  defp transform_size(_flags), do: 0
+
   @doc "Width of a glyph before any kerning."
   def glyph_width(font, gid), do: Enum.at(font.glyph_widths, gid, font.default_width)
 
