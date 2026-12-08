@@ -13,6 +13,7 @@ defmodule Mudbrick.OpenType do
   defstruct data: <<>>,
             tables: %{},
             name: nil,
+            outlines: :truetype,
             units_per_em: 1000,
             bbox: [],
             ascent: 0,
@@ -35,7 +36,7 @@ defmodule Mudbrick.OpenType do
   @flag_force_bold 1 <<< 18
 
   def parse(data) do
-    %__MODULE__{data: data, tables: read_table_directory(data)}
+    %__MODULE__{data: data, outlines: outlines(data), tables: read_table_directory(data)}
     |> read_name()
     |> read_head()
     |> read_os2()
@@ -45,6 +46,9 @@ defmodule Mudbrick.OpenType do
     |> read_kerning()
     |> read_substitutions()
   end
+
+  defp outlines(<<"OTTO", _::binary>>), do: :cff
+  defp outlines(_data), do: :truetype
 
   defp read_table_directory(<<_version::32, count::16, _::48, rest::binary>>) do
     for <<(<<tag::binary-size(4), _checksum::32, offset::32, length::32>> <-

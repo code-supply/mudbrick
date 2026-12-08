@@ -16,6 +16,14 @@ defmodule Mudbrick.OpenTypeTest do
     {"does not kern a capital before a lower-case letter", "Dr", [{37, 701}, {83, 372}]}
   ]
 
+  test "recognises PostScript-flavoured fonts as having CFF outlines" do
+    assert OpenType.parse(libertinus_serif_regular()).outlines == :cff
+  end
+
+  test "recognises TrueType-flavoured fonts as having glyf outlines" do
+    assert OpenType.parse(dejavu_sans()).outlines == :truetype
+  end
+
   for {description, text, expected} <- @harfbuzz do
     test "laying out text #{description}" do
       font = OpenType.parse(libertinus_serif_regular())

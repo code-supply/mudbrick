@@ -3,6 +3,7 @@ defmodule Mudbrick.TestHelper do
   @bodoni_bold System.fetch_env!("FONT_LIBRE_BODONI_BOLD") |> File.read!()
   @franklin_regular System.fetch_env!("FONT_LIBRE_FRANKLIN_REGULAR") |> File.read!()
   @libertinus_serif_regular System.fetch_env!("FONT_LIBERTINUS_SERIF_REGULAR") |> File.read!()
+  @dejavu_sans System.fetch_env!("FONT_DEJAVU_SANS") |> File.read!()
   @flower Path.join(__DIR__, "fixtures/JPEG_example_flower.jpg") |> File.read!()
   @example_png Path.join(__DIR__, "fixtures/Example.png") |> File.read!()
 
@@ -52,6 +53,10 @@ defmodule Mudbrick.TestHelper do
 
   def libertinus_serif_regular do
     @libertinus_serif_regular
+  end
+
+  def dejavu_sans do
+    @dejavu_sans
   end
 
   def flower do
