@@ -6,6 +6,7 @@ defmodule Mudbrick.MixProject do
   def project do
     [
       app: :mudbrick,
+      aliases: aliases(),
       deps: deps(),
       description: "PDF-2.0 generator",
       dialyzer: dialyzer(),
@@ -26,6 +27,10 @@ defmodule Mudbrick.MixProject do
     ]
   end
 
+  def cli do
+    [preferred_envs: [precommit: :test]]
+  end
+
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
@@ -43,6 +48,10 @@ defmodule Mudbrick.MixProject do
       {:nimble_parsec, "~> 1.4", runtime: false},
       {:stream_data, "~> 1.0", only: [:dev, :test]}
     ]
+  end
+
+  defp aliases do
+    [precommit: ["format", "test", "credo", "dialyzer"]]
   end
 
   defp dialyzer do
